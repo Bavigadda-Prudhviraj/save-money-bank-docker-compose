@@ -16,7 +16,7 @@ services:
       service: network-deploy-service  # Inherits network configuration
 
   configserver:
-    image: "prudhvirajd852/configserver:v3"  # Custom Config Server image
+    image: "prudhvirajd852/configserver:v4"  # Custom Config Server image
     container_name: "configserver"  # Sets the container name
     ports:
       - "8071:8071"  # Exposes Config Server on port 8071
@@ -35,6 +35,25 @@ services:
     extends:
       file: common-config.yml
       service: microservice-base-config  # Inherits common microservice configuration
+  eurekaserver:
+    image: "prudhvirajd852/eureka_server:v4"
+    container_name: eureka_server
+    ports:
+      - "8070:8070"
+    depends_on:
+      configserver:
+        condition: service_healthy
+    healthcheck:
+      test: "curl --fail --silent http://localhost:8071/actuator/health | grep UP || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    extends:
+      file: common-config.yml
+      service: microservice-eureka-config
+    environment:
+      SPRING_APPLICATION_NAME: "eurekaserver"
 
   accounts-db:
     container_name: "accounts"  # Sets the container name
@@ -67,7 +86,7 @@ services:
       service: microservice-db-config  # Uses shared MySQL config
 
   accounts-svc:
-    image: "prudhvirajd852/accounts_svc:v3"  # Custom image for accounts service
+    image: "prudhvirajd852/accounts_svc:v4"  # Custom image for accounts service
     container_name: "accounts-svc"  # Sets the container name
     ports:
       - "8080:8080"  # Exposes service on port 8080
@@ -81,10 +100,10 @@ services:
       SPRING_DATASOURCE_URL: "jdbc:mysql://accounts:3306/accounts"  # Sets database URL
     extends:
       file: common-config.yml
-      service: microservice-configserver-config  # Uses common microservice config
+      service: microservice-eureka-config  # Uses common microservice config
 
   cards-svc:
-    image: "prudhvirajd852/cards_svc:v3"  # Custom image for cards service
+    image: "prudhvirajd852/cards_svc:v4"  # Custom image for cards service
     container_name: "cards-svc"  # Sets the container name
     ports:
       - "9000:9000"  # Exposes service on port 9000
@@ -98,10 +117,10 @@ services:
       SPRING_DATASOURCE_URL: "jdbc:mysql://cards:3306/cards"  # Sets database URL
     extends:
       file: common-config.yml
-      service: microservice-configserver-config  # Uses common microservice config
+      service: microservice-eureka-config  # Uses common microservice config
 
   loans-svc:
-    image: "prudhvirajd852/loans_svc:v3"  # Custom image for loans service
+    image: "prudhvirajd852/loans_svc:v4"  # Custom image for loans service
     container_name: "loans-svc"  # Sets the container name
     ports:
       - "8090:8090"  # Exposes service on port 8090
@@ -115,7 +134,7 @@ services:
       SPRING_DATASOURCE_URL: "jdbc:mysql://loans:3306/loans"  # Sets database URL
     extends:
       file: common-config.yml
-      service: microservice-configserver-config  # Uses common microservice config
+      service: microservice-eureka-config  # Uses common microservice config
 
 networks:
   microservices_network:
