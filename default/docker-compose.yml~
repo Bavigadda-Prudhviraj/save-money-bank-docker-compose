@@ -16,7 +16,7 @@ services:
       service: network-deploy-service  # Inherits network configuration
 
   configserver:
-    image: "prudhvirajd852/configserver:v4"  # Custom Config Server image
+    image: "prudhvirajd852/configserver:v5"  # Custom Config Server image
     container_name: "configserver"  # Sets the container name
     ports:
       - "8071:8071"  # Exposes Config Server on port 8071
@@ -24,7 +24,7 @@ services:
       rabbit:
         condition: service_healthy  # Starts only if RabbitMQ is healthy
     healthcheck:
-      test: "curl --fail --silent localhost:8070/actuator/health/readiness | grep UP || exit 1" # Checks readiness of Config Server
+      test: "curl --fail --silent localhost:8071/actuator/health/readiness | grep UP || exit 1"  # Checks readiness of Config Server
       interval: 10s
       timeout: 5s
       retries: 10
@@ -36,7 +36,7 @@ services:
       file: common-config.yml
       service: microservice-base-config  # Inherits common microservice configuration
   eurekaserver:
-    image: "prudhvirajd852/eureka_server:v4"
+    image: "prudhvirajd852/eureka_server:v5"
     container_name: eureka_server
     ports:
       - "8070:8070"
@@ -44,7 +44,7 @@ services:
       configserver:
         condition: service_healthy
     healthcheck:
-      test: "curl --fail --silent http://localhost:8071/actuator/health | grep UP || exit 1"
+      test: "curl --fail --silent http://localhost:8070/actuator/health | grep UP || exit 1"
       interval: 10s
       timeout: 5s
       retries: 10
@@ -86,10 +86,16 @@ services:
       service: microservice-db-config  # Uses shared MySQL config
 
   accounts-svc:
-    image: "prudhvirajd852/accounts_svc:v4"  # Custom image for accounts service
+    image: "prudhvirajd852/accounts_svc:v5"  # Custom image for accounts service
     container_name: "accounts-svc"  # Sets the container name
     ports:
       - "8080:8080"  # Exposes service on port 8080
+    healthcheck:
+      test: "curl --fail --silent http://localhost:8080/actuator/health | grep UP || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     depends_on:
       accounts-db:
         condition: service_healthy  # Starts only if accounts-db is healthy
@@ -103,10 +109,16 @@ services:
       service: microservice-eureka-config  # Uses common microservice config
 
   cards-svc:
-    image: "prudhvirajd852/cards_svc:v4"  # Custom image for cards service
+    image: "prudhvirajd852/cards_svc:v5"  # Custom image for cards service
     container_name: "cards-svc"  # Sets the container name
     ports:
       - "9000:9000"  # Exposes service on port 9000
+    healthcheck:
+      test: "curl --fail --silent http://localhost:9000/actuator/health | grep UP || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     depends_on:
       cards-db:
         condition: service_healthy  # Starts only if cards-db is healthy
@@ -120,10 +132,16 @@ services:
       service: microservice-eureka-config  # Uses common microservice config
 
   loans-svc:
-    image: "prudhvirajd852/loans_svc:v4"  # Custom image for loans service
+    image: "prudhvirajd852/loans_svc:v5"  # Custom image for loans service
     container_name: "loans-svc"  # Sets the container name
     ports:
       - "8090:8090"  # Exposes service on port 8090
+    healthcheck:
+      test: "curl --fail --silent http://localhost:8090/actuator/health | grep UP || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
     depends_on:
       loans-db:
         condition: service_healthy  # Starts only if loans-db is healthy
@@ -132,6 +150,24 @@ services:
     environment:
       SPRING_APPLICATION_NAME: "loans_svc"  # Sets Spring application name
       SPRING_DATASOURCE_URL: "jdbc:mysql://loans:3306/loans"  # Sets database URL
+    extends:
+      file: common-config.yml
+      service: microservice-eureka-config  # Uses common microservice config
+
+  gatewayserver:
+    image: "prudhvirajd852/gatewayserver:v5"  # Custom image for loans service
+    container_name: "gateway-server-svc"  # Sets the container name
+    ports:
+      - "8072:8072"  # Exposes service on port 8090
+    depends_on:
+      accounts-svc:
+        condition: service_healthy  # Starts only if accounts-svc is healthy
+      cards-svc:
+        condition: service_healthy  # Starts only if cards-svc is healthy
+      loans-svc:
+        condition: service_healthy  # Starts only if loans-svc is healthy
+    environment:
+      SPRING_APPLICATION_NAME: "gatewayserver"  # Sets Spring application name
     extends:
       file: common-config.yml
       service: microservice-eureka-config  # Uses common microservice config
