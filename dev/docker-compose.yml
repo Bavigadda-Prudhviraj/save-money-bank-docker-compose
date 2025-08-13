@@ -16,7 +16,7 @@ services:
       service: network-deploy-service  # Inherits network configuration
 
   configserver:
-    image: "prudhvirajd852/configserver:v5"  # Custom Config Server image
+    image: "prudhvirajd852/configserver:v6"  # Custom Config Server image
     container_name: "configserver"  # Sets the container name
     ports:
       - "8071:8071"  # Exposes Config Server on port 8071
@@ -36,7 +36,7 @@ services:
       file: common-config.yml
       service: microservice-base-config  # Inherits common microservice configuration
   eurekaserver:
-    image: "prudhvirajd852/eureka_server:v5"
+    image: "prudhvirajd852/eureka_server:v6"
     container_name: eureka_server
     ports:
       - "8070:8070"
@@ -86,7 +86,7 @@ services:
       service: microservice-db-config  # Uses shared MySQL config
 
   accounts-svc:
-    image: "prudhvirajd852/accounts_svc:v5"  # Custom image for accounts service
+    image: "prudhvirajd852/accounts_svc:v6"  # Custom image for accounts service
     container_name: "accounts-svc"  # Sets the container name
     ports:
       - "8080:8080"  # Exposes service on port 8080
@@ -109,7 +109,7 @@ services:
       service: microservice-eureka-config  # Uses common microservice config
 
   cards-svc:
-    image: "prudhvirajd852/cards_svc:v5"  # Custom image for cards service
+    image: "prudhvirajd852/cards_svc:v6"  # Custom image for cards service
     container_name: "cards-svc"  # Sets the container name
     ports:
       - "9000:9000"  # Exposes service on port 9000
@@ -132,7 +132,7 @@ services:
       service: microservice-eureka-config  # Uses common microservice config
 
   loans-svc:
-    image: "prudhvirajd852/loans_svc:v5"  # Custom image for loans service
+    image: "prudhvirajd852/loans_svc:v6"  # Custom image for loans service
     container_name: "loans-svc"  # Sets the container name
     ports:
       - "8090:8090"  # Exposes service on port 8090
@@ -155,7 +155,7 @@ services:
       service: microservice-eureka-config  # Uses common microservice config
 
   gatewayserver:
-    image: "prudhvirajd852/gatewayserver:v5"  # Custom image for loans service
+    image: "prudhvirajd852/gatewayserver:v6"  # Custom image for loans service
     container_name: "gateway-server-svc"  # Sets the container name
     ports:
       - "8072:8072"  # Exposes service on port 8090
