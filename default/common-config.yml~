@@ -1,20 +1,47 @@
 services:
   network-deploy-service:
     networks:
-      - microservices_network
+      - microservices_network  # Defines the network for microservices communication
+
+  microservice-db-config:
+    extends:
+      service: network-deploy-service  # Inherits network configuration from network-deploy-service
+    image: mysql  # Uses MySQL as the database image
+    healthcheck:
+      test: [ "CMD", "mysqladmin" ,"ping", "-h", "localhost" ]  # Checks if MySQL is running
+      timeout: 10s  # Maximum time before marking the check as failed
+      retries: 10  # Number of retries before marking the container as unhealthy
+      interval: 10s  # Interval between health checks
+      start_period: 10s  # Initial delay before starting health checks
+    environment:
+      MYSQL_ROOT_PASSWORD: root  # Sets the root password for MySQL
+
   microservice-base-config:
     extends:
-      service: network-deploy-service
+      service: network-deploy-service  # Inherits network configuration from network-deploy-service
     deploy:
       resources:
         limits:
-          memory: 700m
+          memory: 700m  # Limits the container to use a maximum of 700MB RAM
     environment:
-      SPRING_RABBITMQ_HOST: "rabbitmq"
+      SPRING_RABBITMQ_HOST: "rabbitmq"  # Configures RabbitMQ host for Spring Boot
 
   microservice-configserver-config:
     extends:
-      service: microservice-base-config
+      service: microservice-base-config  # Inherits configurations from microservice-base-config
+    depends_on:
+      configserver:
+        condition: service_healthy  # Starts only if Config Server is healthy
+
     environment:
-      SPRING_PROFILES_ACTIVE: stage
-      SPRING_CONFIG_IMPORT: "configserver:http://configserver:8071/"
+      SPRING_PROFILES_ACTIVE: default  # Sets the active Spring profile to "default"
+      SPRING_CONFIG_IMPORT: "configserver:http://configserver:8071/"  # Imports configuration from Config Server
+      SPRING_DATASOURCE_USERNAME: "root"  # Sets the database username for Spring Boot
+      SPRING_DATASOURCE_PASSWORD: "root"  # Sets the database password for Spring Boot
+
+
+  microservice-eureka-config:
+    extends:
+      service: microservice-configserver-config
+    environment:
+        EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eurekaserver:8070/eureka/
