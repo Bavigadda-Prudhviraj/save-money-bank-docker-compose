@@ -1,4 +1,233 @@
 services:
+  read:
+    image: grafana/loki:3.1.2
+    command: "-config.file=/etc/loki/config.yaml -target=read"
+    ports:
+      - 3101:3100
+      - 7946
+      - 9095
+    volumes:
+      - ../observability/loki/loki-config.yaml:/etc/loki/config.yaml
+    depends_on:
+      - minio
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3100/ready || exit 1" ]
+      interval: 20s
+      timeout: 5s
+      retries: 20
+    networks: &loki-dns
+      microservices_network:
+        aliases:
+          - loki
+
+  write:
+    image: grafana/loki:3.1.2
+    command: "-config.file=/etc/loki/config.yaml -target=write"
+    ports:
+      - 3102:3100
+      - 7946
+      - 9095
+    volumes:
+      - ../observability/loki/loki-config.yaml:/etc/loki/config.yaml
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3100/ready || exit 1" ]
+      interval: 20s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      - minio
+    networks:
+      <<: *loki-dns
+
+  alloy:
+    image: grafana/alloy:v1.5.1
+    volumes:
+      - ../observability/alloy/alloy-local-config.yaml:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: run --server.http.listen-addr=0.0.0.0:12345 --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
+    ports:
+      - 12345:12345
+    depends_on:
+      - gateway
+    extends:
+      file: common-config.yml
+      service: network-deploy-service
+
+  minio:
+    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    entrypoint:
+      - sh
+      - -euc
+      - |
+        mkdir -p /data/loki-data && \
+        mkdir -p /data/loki-ruler && \
+        minio server /data
+    environment:
+      - MINIO_ROOT_USER=loki
+      - MINIO_ROOT_PASSWORD=supersecret
+      - MINIO_PROMETHEUS_AUTH_TYPE=public
+      - MINIO_UPDATE=off
+    ports:
+      - 9000
+    volumes:
+      - ./.data/minio:/data
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:9000/minio/health/live" ]
+      interval: 20s
+      timeout: 20s
+      retries: 20
+    extends:
+      file: common-config.yml
+      service: network-deploy-service
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ../observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+    extends:
+      file: common-config.yml
+      service: network-deploy-service
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: tempo
+    command: -config.file /etc/tempo-config.yml
+    ports:
+      - "3110:3100"
+      - "4318:4318"
+    volumes:
+      - ../observability/tempo/tempo.yml:/etc/tempo-config.yml
+    extends:
+      file: common-config.yml
+      service: network-deploy-service
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      - GF_PATHS_PROVISIONING=/etc/grafana/provisioning
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+    depends_on:
+      - gateway
+    entrypoint:
+      - sh
+      - -euc
+      - |
+        /run.sh
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../observability/grafana/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml
+    healthcheck:
+      test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000/api/health || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    extends:
+      file: common-config.yml
+      service: network-deploy-service
+
+  backend:
+    image: grafana/loki:3.1.2
+    volumes:
+      - ../observability/loki/loki-config.yaml:/etc/loki/config.yaml
+    ports:
+      - "3100"
+      - "7946"
+    command: "-config.file=/etc/loki/config.yaml -target=backend -legacy-read-mode=false"
+    depends_on:
+      - gateway
+    extends:
+      file: common-config.yml
+      service: network-deploy-service
+
+  gateway:
+    image: nginx:1.27.3
+    depends_on:
+      - read
+      - write
+    entrypoint:
+      - sh
+      - -euc
+      - |
+        cat <<EOF > /etc/nginx/nginx.conf
+        user  nginx;
+        worker_processes  5;  ## Default: 1
+
+        events {
+          worker_connections   1000;
+        }
+
+        http {
+          resolver 127.0.0.11;
+
+          server {
+            listen             3100;
+
+            location = / {
+              return 200 'OK';
+              auth_basic off;
+            }
+
+            location = /api/prom/push {
+              proxy_pass       http://write:3100\$$request_uri;
+            }
+
+            location = /api/prom/tail {
+              proxy_pass       http://read:3100\$$request_uri;
+              proxy_set_header Upgrade \$$http_upgrade;
+              proxy_set_header Connection "upgrade";
+            }
+
+            location ~ /api/prom/.* {
+              proxy_pass       http://read:3100\$$request_uri;
+            }
+
+            location = /loki/api/v1/push {
+              proxy_pass       http://write:3100\$$request_uri;
+            }
+
+            location = /loki/api/v1/tail {
+              proxy_pass       http://read:3100\$$request_uri;
+              proxy_set_header Upgrade \$$http_upgrade;
+              proxy_set_header Connection "upgrade";
+            }
+
+            location ~ /loki/api/.* {
+              proxy_pass       http://read:3100\$$request_uri;
+            }
+          }
+        }
+        EOF
+        /docker-entrypoint.sh nginx -g "daemon off;"
+    ports:
+      - "3100:3100"
+    healthcheck:
+      test: [ "CMD", "service", "nginx", "status" ]
+      interval: 20s
+      timeout: 5s
+      retries: 20
+    extends:
+      file: common-config.yml
+      service: network-deploy-service
+
+  redis:
+    image: redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: [ "CMD-SHELL", "redis-cli ping | grep PONG" ]
+      interval: 20s
+      timeout: 10s
+      retries: 20
+
+    extends:
+      file: common-config.yml
+      service: network-deploy-service
+
   rabbit:
     image: rabbitmq:3.13-management  # Uses RabbitMQ with management UI
     hostname: rabbitmq  # Sets the hostname for RabbitMQ
@@ -7,16 +236,16 @@ services:
       - "15672:15672"  # Port for RabbitMQ management UI
     healthcheck:
       test: rabbitmq-diagnostics check_port_connectivity  # Checks if RabbitMQ ports are accessible
-      interval: 10s  # Interval between health checks
+      interval: 20s  # Interval between health checks
       timeout: 5s  # Maximum time before marking the check as failed
-      retries: 10  # Number of retries before marking the container as unhealthy
-      start_period: 5s  # Initial delay before starting health checks
+      retries: 20  # Number of retries before marking the container as unhealthy
+      start_period: 30s  # Initial delay before starting health checks
     extends:
       file: common-config.yml  # Loads common configurations
       service: network-deploy-service  # Inherits network configuration
 
   configserver:
-    image: "prudhvirajd852/configserver:v6"  # Custom Config Server image
+    image: "prudhvirajd852/configserver:v7"  # Custom Config Server image
     container_name: "configserver"  # Sets the container name
     ports:
       - "8071:8071"  # Exposes Config Server on port 8071
@@ -25,18 +254,19 @@ services:
         condition: service_healthy  # Starts only if RabbitMQ is healthy
     healthcheck:
       test: "curl --fail --silent localhost:8071/actuator/health/readiness | grep UP || exit 1"  # Checks readiness of Config Server
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 20
+      start_period: 30s
     environment:
       SPRING_RABBITMQ_HOST: "rabbitmq"  # Configures RabbitMQ host
       SPRING_RABBITMQ_PORT: "5672"  # Configures RabbitMQ port
+      OTEL_SERVICE_NAME: "configserver"
     extends:
       file: common-config.yml
       service: microservice-base-config  # Inherits common microservice configuration
   eurekaserver:
-    image: "prudhvirajd852/eureka_server:v6"
+    image: "prudhvirajd852/eureka_server:v7"
     container_name: eureka_server
     ports:
       - "8070:8070"
@@ -45,15 +275,16 @@ services:
         condition: service_healthy
     healthcheck:
       test: "curl --fail --silent http://localhost:8070/actuator/health | grep UP || exit 1"
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 20
+      start_period: 30s
     extends:
       file: common-config.yml
       service: microservice-eureka-config
     environment:
       SPRING_APPLICATION_NAME: "eurekaserver"
+      OTEL_SERVICE_NAME: "eurekaserver"
 
   accounts-db:
     container_name: "accounts"  # Sets the container name
@@ -86,16 +317,16 @@ services:
       service: microservice-db-config  # Uses shared MySQL config
 
   accounts-svc:
-    image: "prudhvirajd852/accounts_svc:v6"  # Custom image for accounts service
+    image: "prudhvirajd852/accounts_svc:v7"  # Custom image for accounts service
     container_name: "accounts-svc"  # Sets the container name
     ports:
       - "8080:8080"  # Exposes service on port 8080
     healthcheck:
       test: "curl --fail --silent http://localhost:8080/actuator/health | grep UP || exit 1"
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 20
+      start_period: 50s
     depends_on:
       accounts-db:
         condition: service_healthy  # Starts only if accounts-db is healthy
@@ -103,22 +334,23 @@ services:
         condition: service_healthy  # Starts only if Config Server is healthy
     environment:
       SPRING_APPLICATION_NAME: "accounts"  # Sets Spring application name
+      OTEL_SERVICE_NAME: "accounts"
       SPRING_DATASOURCE_URL: "jdbc:mysql://accounts:3306/accounts"  # Sets database URL
     extends:
       file: common-config.yml
       service: microservice-eureka-config  # Uses common microservice config
 
   cards-svc:
-    image: "prudhvirajd852/cards_svc:v6"  # Custom image for cards service
+    image: "prudhvirajd852/cards_svc:v7"  # Custom image for cards service
     container_name: "cards-svc"  # Sets the container name
     ports:
       - "9000:9000"  # Exposes service on port 9000
     healthcheck:
       test: "curl --fail --silent http://localhost:9000/actuator/health | grep UP || exit 1"
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 20
+      start_period: 50s
     depends_on:
       cards-db:
         condition: service_healthy  # Starts only if cards-db is healthy
@@ -126,22 +358,23 @@ services:
         condition: service_healthy  # Starts only if Config Server is healthy
     environment:
       SPRING_APPLICATION_NAME: "cards"  # Sets Spring application name
+      OTEL_SERVICE_NAME: "cards"
       SPRING_DATASOURCE_URL: "jdbc:mysql://cards:3306/cards"  # Sets database URL
     extends:
       file: common-config.yml
       service: microservice-eureka-config  # Uses common microservice config
 
   loans-svc:
-    image: "prudhvirajd852/loans_svc:v6"  # Custom image for loans service
+    image: "prudhvirajd852/loans_svc:v7"  # Custom image for loans service
     container_name: "loans-svc"  # Sets the container name
     ports:
       - "8090:8090"  # Exposes service on port 8090
     healthcheck:
       test: "curl --fail --silent http://localhost:8090/actuator/health | grep UP || exit 1"
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 20
+      start_period: 50s
     depends_on:
       loans-db:
         condition: service_healthy  # Starts only if loans-db is healthy
@@ -149,13 +382,14 @@ services:
         condition: service_healthy  # Starts only if Config Server is healthy
     environment:
       SPRING_APPLICATION_NAME: "loans"  # Sets Spring application name
+      OTEL_SERVICE_NAME: "loans"
       SPRING_DATASOURCE_URL: "jdbc:mysql://loans:3306/loans"  # Sets database URL
     extends:
       file: common-config.yml
       service: microservice-eureka-config  # Uses common microservice config
 
   gatewayserver:
-    image: "prudhvirajd852/gatewayserver:v6"  # Custom image for loans service
+    image: "prudhvirajd852/gatewayserver:v7"  # Custom image for loans service
     container_name: "gateway-server-svc"  # Sets the container name
     ports:
       - "8072:8072"  # Exposes service on port 8090
@@ -166,8 +400,22 @@ services:
         condition: service_healthy  # Starts only if cards-svc is healthy
       loans-svc:
         condition: service_healthy  # Starts only if loans-svc is healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: [ "CMD", "curl", "--fail", "--silent", "http://localhost:8072/actuator/health" ]
+      interval: 20s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
     environment:
-      SPRING_APPLICATION_NAME: "gatewayserver"  # Sets Spring application name
+      SPRING_APPLICATION_NAME: "gatewayserver"
+      OTEL_SERVICE_NAME: "gatewayserver"
+      SPRING_DATA_REDIS_CONNECT-TIMEOUT: 2s
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_DATA_REDIS_TIMEOUT: 1s
+
     extends:
       file: common-config.yml
       service: microservice-eureka-config  # Uses common microservice config
