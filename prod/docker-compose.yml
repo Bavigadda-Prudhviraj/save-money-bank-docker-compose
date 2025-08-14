@@ -12,9 +12,9 @@ services:
       - minio
     healthcheck:
       test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3100/ready || exit 1" ]
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 5
+      retries: 20
     networks: &loki-dns
       microservices_network:
         aliases:
@@ -31,9 +31,9 @@ services:
       - ../observability/loki/loki-config.yaml:/etc/loki/config.yaml
     healthcheck:
       test: [ "CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3100/ready || exit 1" ]
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 5
+      retries: 20
     depends_on:
       - minio
     networks:
@@ -73,9 +73,9 @@ services:
       - ./.data/minio:/data
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:9000/minio/health/live" ]
-      interval: 15s
+      interval: 20s
       timeout: 20s
-      retries: 5
+      retries: 20
     extends:
       file: common-config.yml
       service: network-deploy-service
@@ -207,9 +207,9 @@ services:
       - "3100:3100"
     healthcheck:
       test: [ "CMD", "service", "nginx", "status" ]
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 5
+      retries: 20
     extends:
       file: common-config.yml
       service: network-deploy-service
@@ -220,8 +220,9 @@ services:
       - "6379:6379"
     healthcheck:
       test: [ "CMD-SHELL", "redis-cli ping | grep PONG" ]
+      interval: 20s
       timeout: 10s
-      retries: 10
+      retries: 20
 
     extends:
       file: common-config.yml
@@ -235,9 +236,9 @@ services:
       - "15672:15672"  # Port for RabbitMQ management UI
     healthcheck:
       test: rabbitmq-diagnostics check_port_connectivity  # Checks if RabbitMQ ports are accessible
-      interval: 10s  # Interval between health checks
+      interval: 20s  # Interval between health checks
       timeout: 5s  # Maximum time before marking the check as failed
-      retries: 10  # Number of retries before marking the container as unhealthy
+      retries: 20  # Number of retries before marking the container as unhealthy
       start_period: 30s  # Initial delay before starting health checks
     extends:
       file: common-config.yml  # Loads common configurations
@@ -253,9 +254,9 @@ services:
         condition: service_healthy  # Starts only if RabbitMQ is healthy
     healthcheck:
       test: "curl --fail --silent localhost:8071/actuator/health/readiness | grep UP || exit 1"  # Checks readiness of Config Server
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 10
+      retries: 20
       start_period: 30s
     environment:
       SPRING_RABBITMQ_HOST: "rabbitmq"  # Configures RabbitMQ host
@@ -274,10 +275,10 @@ services:
         condition: service_healthy
     healthcheck:
       test: "curl --fail --silent http://localhost:8070/actuator/health | grep UP || exit 1"
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 20
+      start_period: 30s
     extends:
       file: common-config.yml
       service: microservice-eureka-config
@@ -322,10 +323,10 @@ services:
       - "8080:8080"  # Exposes service on port 8080
     healthcheck:
       test: "curl --fail --silent http://localhost:8080/actuator/health | grep UP || exit 1"
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 20
+      start_period: 50s
     depends_on:
       accounts-db:
         condition: service_healthy  # Starts only if accounts-db is healthy
@@ -346,10 +347,10 @@ services:
       - "9000:9000"  # Exposes service on port 9000
     healthcheck:
       test: "curl --fail --silent http://localhost:9000/actuator/health | grep UP || exit 1"
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 20
+      start_period: 50s
     depends_on:
       cards-db:
         condition: service_healthy  # Starts only if cards-db is healthy
@@ -370,10 +371,10 @@ services:
       - "8090:8090"  # Exposes service on port 8090
     healthcheck:
       test: "curl --fail --silent http://localhost:8090/actuator/health | grep UP || exit 1"
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 10
-      start_period: 10s
+      retries: 20
+      start_period: 50s
     depends_on:
       loans-db:
         condition: service_healthy  # Starts only if loans-db is healthy
@@ -403,10 +404,10 @@ services:
         condition: service_healthy
     healthcheck:
       test: [ "CMD", "curl", "--fail", "--silent", "http://localhost:8072/actuator/health" ]
-      interval: 10s
+      interval: 20s
       timeout: 5s
-      retries: 10
-      start_period: 30s
+      retries: 20
+      start_period: 60s
     environment:
       SPRING_APPLICATION_NAME: "gatewayserver"
       OTEL_SERVICE_NAME: "gatewayserver"
