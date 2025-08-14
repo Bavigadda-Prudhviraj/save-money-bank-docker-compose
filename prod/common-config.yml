@@ -25,6 +25,10 @@ services:
           memory: 700m  # Limits the container to use a maximum of 700MB RAM
     environment:
       SPRING_RABBITMQ_HOST: "rabbitmq"  # Configures RabbitMQ host for Spring Boot
+      JAVA_TOOL_OPTIONS: "-javaagent:/app/libs/opentelemetry-javaagent-2.11.0.jar"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+      OTEL_METRICS_EXPORTER: none
+      OTEL_LOGS_EXPORTER: none
 
   microservice-configserver-config:
     extends:
