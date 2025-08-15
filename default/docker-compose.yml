@@ -1,4 +1,17 @@
 services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    container_name: keycloak
+    ports:
+      - "7080:8080"
+    environment:
+      KEYCLOAK_ADMIN: "admin"
+      KEYCLOAK_ADMIN_PASSWORD: "admin"
+    command: "start-dev"
+    extends:
+      file: common-config.yml
+      service: network-deploy-service
+
   read:
     image: grafana/loki:3.1.2
     command: "-config.file=/etc/loki/config.yaml -target=read"
@@ -245,7 +258,7 @@ services:
       service: network-deploy-service  # Inherits network configuration
 
   configserver:
-    image: "prudhvirajd852/configserver:v7"  # Custom Config Server image
+    image: "prudhvirajd852/configserver:v8"  # Custom Config Server image
     container_name: "configserver"  # Sets the container name
     ports:
       - "8071:8071"  # Exposes Config Server on port 8071
@@ -266,7 +279,7 @@ services:
       file: common-config.yml
       service: microservice-base-config  # Inherits common microservice configuration
   eurekaserver:
-    image: "prudhvirajd852/eureka_server:v7"
+    image: "prudhvirajd852/eureka_server:v8"
     container_name: eureka_server
     ports:
       - "8070:8070"
@@ -317,10 +330,8 @@ services:
       service: microservice-db-config  # Uses shared MySQL config
 
   accounts-svc:
-    image: "prudhvirajd852/accounts_svc:v7"  # Custom image for accounts service
+    image: "prudhvirajd852/accounts_svc:v8"  # Custom image for accounts service
     container_name: "accounts-svc"  # Sets the container name
-    ports:
-      - "8080:8080"  # Exposes service on port 8080
     healthcheck:
       test: "curl --fail --silent http://localhost:8080/actuator/health | grep UP || exit 1"
       interval: 20s
@@ -341,10 +352,8 @@ services:
       service: microservice-eureka-config  # Uses common microservice config
 
   cards-svc:
-    image: "prudhvirajd852/cards_svc:v7"  # Custom image for cards service
+    image: "prudhvirajd852/cards_svc:v8"  # Custom image for cards service
     container_name: "cards-svc"  # Sets the container name
-    ports:
-      - "9000:9000"  # Exposes service on port 9000
     healthcheck:
       test: "curl --fail --silent http://localhost:9000/actuator/health | grep UP || exit 1"
       interval: 20s
@@ -365,10 +374,8 @@ services:
       service: microservice-eureka-config  # Uses common microservice config
 
   loans-svc:
-    image: "prudhvirajd852/loans_svc:v7"  # Custom image for loans service
+    image: "prudhvirajd852/loans_svc:v8"  # Custom image for loans service
     container_name: "loans-svc"  # Sets the container name
-    ports:
-      - "8090:8090"  # Exposes service on port 8090
     healthcheck:
       test: "curl --fail --silent http://localhost:8090/actuator/health | grep UP || exit 1"
       interval: 20s
@@ -389,7 +396,7 @@ services:
       service: microservice-eureka-config  # Uses common microservice config
 
   gatewayserver:
-    image: "prudhvirajd852/gatewayserver:v7"  # Custom image for loans service
+    image: "prudhvirajd852/gatewayserver:v8"  # Custom image for loans service
     container_name: "gateway-server-svc"  # Sets the container name
     ports:
       - "8072:8072"  # Exposes service on port 8090
@@ -411,6 +418,7 @@ services:
     environment:
       SPRING_APPLICATION_NAME: "gatewayserver"
       OTEL_SERVICE_NAME: "gatewayserver"
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK-SET-URI: "http://keycloak:8080/realms/master/protocol/openid-connect/certs"
       SPRING_DATA_REDIS_CONNECT-TIMEOUT: 2s
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
