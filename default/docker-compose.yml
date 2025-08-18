@@ -258,7 +258,7 @@ services:
       service: network-deploy-service  # Inherits network configuration
 
   configserver:
-    image: "prudhvirajd852/configserver:v8"  # Custom Config Server image
+    image: "prudhvirajd852/configserver:v9"  # Custom Config Server image
     container_name: "configserver"  # Sets the container name
     ports:
       - "8071:8071"  # Exposes Config Server on port 8071
@@ -279,7 +279,7 @@ services:
       file: common-config.yml
       service: microservice-base-config  # Inherits common microservice configuration
   eurekaserver:
-    image: "prudhvirajd852/eureka_server:v8"
+    image: "prudhvirajd852/eureka_server:v9"
     container_name: eureka_server
     ports:
       - "8070:8070"
@@ -330,7 +330,7 @@ services:
       service: microservice-db-config  # Uses shared MySQL config
 
   accounts-svc:
-    image: "prudhvirajd852/accounts_svc:v8"  # Custom image for accounts service
+    image: "prudhvirajd852/accounts_svc:v9"  # Custom image for accounts service
     container_name: "accounts-svc"  # Sets the container name
     healthcheck:
       test: "curl --fail --silent http://localhost:8080/actuator/health | grep UP || exit 1"
@@ -343,16 +343,19 @@ services:
         condition: service_healthy  # Starts only if accounts-db is healthy
       configserver:
         condition: service_healthy  # Starts only if Config Server is healthy
+      rabbit:
+        condition: service_healthy
     environment:
       SPRING_APPLICATION_NAME: "accounts"  # Sets Spring application name
       OTEL_SERVICE_NAME: "accounts"
       SPRING_DATASOURCE_URL: "jdbc:mysql://accounts:3306/accounts"  # Sets database URL
+      SPRING_RABBITMQ_HOST: "rabbitmq"
     extends:
       file: common-config.yml
       service: microservice-eureka-config  # Uses common microservice config
 
   cards-svc:
-    image: "prudhvirajd852/cards_svc:v8"  # Custom image for cards service
+    image: "prudhvirajd852/cards_svc:v9"  # Custom image for cards service
     container_name: "cards-svc"  # Sets the container name
     healthcheck:
       test: "curl --fail --silent http://localhost:9000/actuator/health | grep UP || exit 1"
@@ -374,7 +377,7 @@ services:
       service: microservice-eureka-config  # Uses common microservice config
 
   loans-svc:
-    image: "prudhvirajd852/loans_svc:v8"  # Custom image for loans service
+    image: "prudhvirajd852/loans_svc:v9"  # Custom image for loans service
     container_name: "loans-svc"  # Sets the container name
     healthcheck:
       test: "curl --fail --silent http://localhost:8090/actuator/health | grep UP || exit 1"
@@ -395,8 +398,20 @@ services:
       file: common-config.yml
       service: microservice-eureka-config  # Uses common microservice config
 
+  message:
+    image: "prudhvirajd852/message:v9"
+    container_name: message-ms
+    depends_on:
+      rabbit:
+        condition: service_healthy
+    environment:
+      SPRING_RABBITMQ_HOST: "rabbitmq"
+    extends:
+      file: common-config.yml
+      service: network-deploy-service
+
   gatewayserver:
-    image: "prudhvirajd852/gatewayserver:v8"  # Custom image for loans service
+    image: "prudhvirajd852/gatewayserver:v9"  # Custom image for loans service
     container_name: "gateway-server-svc"  # Sets the container name
     ports:
       - "8072:8072"  # Exposes service on port 8090
