@@ -52,7 +52,7 @@ flowchart LR
 - **Resilience:** circuit breakers, retries and Redis-backed rate limiting at the gateway (Resilience4j)
 - **Event-driven messaging:** RabbitMQ with Spring Cloud Stream for notifications
 - **Health-aware startup:** services start only after MySQL, Config Server and Eureka report healthy
-- **Observability:** OpenTelemetry Java agent → **Tempo** (traces), **Loki** + **Alloy** (logs, stored in MinIO), **Prometheus** (metrics), all in **Grafana**
+- **Observability:** OpenTelemetry Java agent → **Tempo** (traces), **Loki** + **Alloy** (logs, stored in RustFS), **Prometheus** (metrics), all in **Grafana**
 - **Container limits** per service and one shared Docker network
 
 ## Observability stack
